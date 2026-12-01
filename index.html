@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="sobrou-versao" content="v45">
+<meta name="sobrou-versao" content="v46">
 <meta name="description" content="Controle de gastos que lê o extrato e mostra quanto sobrou.">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow">
@@ -738,6 +738,15 @@ textarea{font:inherit}
 @keyframes mBob{0%,100%{transform:translateY(0) scale(1,1)}20%{transform:scale(1.06,.94)}50%{transform:translateY(-22px) scale(.97,1.04)}80%{transform:translateY(0) scale(1.03,.97)}}
 @media (prefers-reduced-motion:reduce){.hello.hero .hring-arc{transition:none}}
 
+/* ===== Backup automático (v46) ===== */
+.nvbox{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.nvbox h3{font-size:15px;margin:0 0 4px}
+.nvbox .nvok{color:#1F7A4D}
+.nvsteps{margin:6px 0 12px;padding-left:20px;font-size:14px;line-height:1.45}
+.nvsteps li{margin-bottom:8px}
+.nvsteps a{color:var(--brand);font-weight:600}
+.nvform label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+.nvform input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
 /* ===== Motion v44 ===== */
 /* 1. balão digitando: "..." por ~0,7 s, depois o texto entra subindo de leve (o texto já está lá pra leitura de tela) */
 .say.typing{position:relative;min-height:2.4em}
@@ -1057,6 +1066,7 @@ textarea{font:inherit}
       <p class="muted sm" style="margin:0">Um arquivo com tudo seu. No iPhone, salva em Arquivos › iCloud Drive. Um por mês já tá ótimo.</p>
       <p class="sm" id="bkInfo"></p>
       <div class="actions"><button class="btn" id="bkExport">Exportar backup</button><button class="btn ghost" id="bkImport">Restaurar backup</button></div>
+      <div class="nvbox" id="nvBox"></div>
     </article>
     <article class="card" id="lembCard">
       <h2>Lembrete diário</h2>
@@ -1344,7 +1354,7 @@ function dbWrite(path, body, errMsg){
   };
   chains[path]=(chains[path]||Promise.resolve()).then(run); return chains[path];
 }
-function persist(path, body, errMsg){ if(state.store==="local"){ lsSave(); return Promise.resolve(true); } if(state.store!=="db"){ canWrite(); return Promise.resolve(false); } return dbWrite(path, JSON.parse(JSON.stringify(body)), errMsg); }
+function persist(path, body, errMsg){ try{ nvSoon(); }catch(e){} if(state.store==="local"){ lsSave(); return Promise.resolve(true); } if(state.store!=="db"){ canWrite(); return Promise.resolve(false); } return dbWrite(path, JSON.parse(JSON.stringify(body)), errMsg); }
 function saveMonth(k){ return persist("months/"+k, {txns: state.months[k]||[]}); }
 function saveConfig(){ return persist("config/main", {goal:state.config.goal, goalMin:state.config.goalMin??null, goalByMonth:state.config.goalByMonth||{}, rules:state.config.rules, names:state.config.names||{}, renda: state.config.renda ?? null, kw:state.config.kw||[], backupAt:state.config.backupAt||null, limits:normLimits(state.config.limits), analise:normAnalise(state.config.analise), mascote:normMascote(state.config.mascote)}, "Não consegui salvar os ajustes."); }
 
@@ -2075,7 +2085,7 @@ function parseBackup(text){
   const b={ months:normMonths(d.months), config:d.config&&typeof d.config==="object"?d.config:{}, balances:normBalances(d.balances), savings:normSavings(d.savings), goals:normGoals(d.goals), fixed:normFixed(d.fixed), shared:normShared(d.shared), wishes:("wishes" in d)?normWishes(d.wishes):null, wishPics:("wishPics" in d)?normPics(d.wishPics):null, salvoEm:d.salvoEm||null };
   return {b};
 }
-function openRestore(){
+function openRestore(pre){
   if (!canWrite()) return;
   const file=el("input",{type:"file",id:"bkFile",accept:".json,application/json,text/plain",style:"display:none"});
   sheet("Restaurar backup",(panel,close)=>{
@@ -2095,7 +2105,7 @@ function openRestore(){
         el("button",{class:"btn ghost",id:"bkSaveNow",onclick:()=>exportBackup()},"Antes, exportar os dados de agora"),
         confirmBox);
     }
-    intro();
+    if (pre && pre.months) preview(pre); else intro();
   });
 }
 function doRestore(b){
@@ -2111,11 +2121,12 @@ function doRestore(b){
 function renderBackup(){
   const box=$("#bkInfo"); if (!box) return; const d=daysSince(state.config.backupAt);
   box.textContent = d==null ? "Você ainda não exportou nenhum backup." : `Último backup: ${fmtD(state.config.backupAt.slice(0,10))}/${state.config.backupAt.slice(0,4)}${d>0?`, há ${d} dia${d>1?"s":""}`:", hoje"}.`;
-  renderKw();
+  renderKw(); try{ renderNuvem(); }catch(e){}
 }
 function backupNote(){
   if (state.store!=="db" && state.store!=="local") return null;
   if (!Object.values(state.months).some(l=>l&&l.length)) return null;
+  if (nvRecent()) return null;
   const d=daysSince(state.config.backupAt);
   if (d!=null && d<30) return null;
   return [d==null?"Você ainda não tem um backup seu fora do app. ":`Último backup há ${d} dias. `, el("button",{class:"link",id:"bkNote",onclick:()=>go("config")},"Fazer backup")];
@@ -3064,7 +3075,7 @@ $("#fixAdd").addEventListener("click",()=>openFixEdit(null));
 $("#goalAdd").addEventListener("click",()=>openGoalEdit(null,"compra"));
 $("#metaAdd").addEventListener("click",()=>openGoalEdit(null,"meta"));
 $("#bkExport").addEventListener("click",()=>exportBackup());
-$("#bkImport").addEventListener("click",openRestore);
+$("#bkImport").addEventListener("click",()=>openRestore());
 $("#kwAdd").addEventListener("click",openKw);
 $("#resetBtn").addEventListener("click",()=>{ if(!canWrite()) return; $("#resetBtn").hidden=true; $("#resetConfirm").hidden=false; });
 $("#resetNo").addEventListener("click",()=>{ $("#resetBtn").hidden=false; $("#resetConfirm").hidden=true; });
@@ -5324,7 +5335,134 @@ function brandIntro(){
   let i=0; const wrap=n=>{ for (const c of [...n.childNodes]){ if (c.nodeType===3){ const f=document.createDocumentFragment(); for (const ch of c.textContent){ const sp=document.createElement("span"); sp.className="bl"; sp.style.animationDelay=(i++*120)+"ms"; sp.textContent=ch; f.append(sp); } c.replaceWith(f); } else wrap(c); } };
   b.setAttribute("aria-label", b.textContent); wrap(b);
 }
+// ---- backup automático no GitHub (v46) ----
+var NV_KEY="tino-nuvem", NV_FILE="tino-backup.json", nvTimer=null, nvBusy=false, nvAgain=false;
+function nvCfg(){ try{ return JSON.parse(localStorage.getItem(NV_KEY))||{}; }catch(e){ return {}; } }
+function nvSet(p){ const c=Object.assign(nvCfg(),p); try{ localStorage.setItem(NV_KEY, JSON.stringify(c)); }catch(e){} return c; }
+function nvOn(){ const c=nvCfg(); return !!(c.repo&&c.token); }
+function nvHead(c, acc){ return {Authorization:"Bearer "+c.token, Accept:acc||"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28"}; }
+function nvUrl(c){ return "https://api.github.com/repos/"+c.repo+"/contents/"+NV_FILE; }
+function nvB64(str){ const u=new TextEncoder().encode(str); let s=""; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); }
+function nvHasData(){ return Object.values(state.months).some(l=>l&&l.length); }
+function nvErrMsg(e){
+  if (e===401) return "A chave do GitHub não funciona mais (venceu ou foi apagada). Crie outra e conecte de novo.";
+  if (e===403) return "A chave não tem permissão de escrever nesse cofre (precisa de Contents: Read and write).";
+  if (e===404) return "Não achei o cofre no GitHub. Confira o nome ou se a chave tem acesso a ele.";
+  return "Sem internet agora. Eu tento de novo sozinho.";
+}
+async function nvGetSha(c){
+  const r=await fetch(nvUrl(c),{headers:nvHead(c,"application/vnd.github.object+json"),cache:"no-store"});
+  if (r.status===404) return null; if (!r.ok) throw r.status; const j=await r.json(); return j.sha||null;
+}
+// salva alguns segundos depois da última mudança (junta várias mudanças num salvamento só)
+function nvSoon(ms){ if (!nvOn()) return; clearTimeout(nvTimer); nvTimer=setTimeout(()=>{ nvTimer=null; nvSave(); }, ms==null?8000:ms); }
+async function nvSave(force){
+  const c=nvCfg(); if (!c.repo||!c.token) return false;
+  if (state.store!=="local" && state.store!=="db") return false;
+  if (!nvHasData() && !force) return false; // nunca troca o backup da nuvem por um app vazio
+  if (nvBusy){ nvAgain=true; return false; } nvBusy=true;
+  try{
+    const content=nvB64(JSON.stringify(backupData()));
+    for (let i=0;i<2;i++){
+      const sha = (i===0 && c.sha!==undefined) ? c.sha : await nvGetSha(c);
+      const body={message:"Backup do Tino "+new Date().toISOString().slice(0,16).replace("T"," "), content}; if (sha) body.sha=sha;
+      const r=await fetch(nvUrl(c),{method:"PUT",headers:Object.assign(nvHead(c),{"Content-Type":"application/json"}),body:JSON.stringify(body)});
+      if (r.ok){ const j=await r.json(); nvSet({sha:(j.content&&j.content.sha)||null, at:new Date().toISOString(), err:null}); renderNuvem(); return true; }
+      if (i===0 && (r.status===409||r.status===422)) continue; // versão mudou lá: busca a atual e tenta de novo
+      throw r.status;
+    }
+    throw 0;
+  }catch(e){ nvSet({err:nvErrMsg(e)}); renderNuvem(); return false; }
+  finally{ nvBusy=false; if (nvAgain){ nvAgain=false; nvSoon(3000); } }
+}
+async function nvFetch(){
+  const c=nvCfg(); const r=await fetch(nvUrl(c),{headers:nvHead(c,"application/vnd.github.raw+json"),cache:"no-store"});
+  if (!r.ok) throw r.status; return parseBackup(await r.text());
+}
+async function nvRestore(){
+  if (!canWrite()) return; toast("Buscando o backup da nuvem…");
+  try{ const {b,err}=await nvFetch(); if (err){ toast(err); return; } openRestore(b); }
+  catch(e){ toast(e===404 ? "Ainda não tem backup salvo nesse cofre." : nvErrMsg(e)); }
+}
+function nvRecent(){ const c=nvCfg(); return nvOn() && !c.err && daysSince(c.at)!=null && daysSince(c.at)<8; }
+function nvQuando(iso){
+  const d=new Date(iso), hoje=localISO(), dia=iso&&localISO(d), h=d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  return (dia===hoje ? "hoje" : `em ${fmtD(dia)}`)+" às "+h;
+}
+async function nvConnect(repo, token){
+  repo=String(repo||"").trim().replace(/^https?:\/\/(www\.)?github\.com\//,"").replace(/\.git$/,"").replace(/\/+$/,""); token=String(token||"").trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return {err:"Escreva o cofre assim: seu-usuario/tino-backup"};
+  if (!token) return {err:"Cole a chave que o GitHub te deu."};
+  const c={repo,token}; let r;
+  try{ r=await fetch("https://api.github.com/repos/"+repo,{headers:nvHead(c),cache:"no-store"}); }catch(e){ return {err:"Sem internet agora. Tente de novo."}; }
+  if (r.status===401) return {err:"Essa chave não funcionou. Confira se copiou ela inteira."};
+  if (r.status===404||r.status===403) return {err:"Não achei esse cofre. Confira o nome, e se na chave você escolheu ele em “Only select repositories”."};
+  if (!r.ok) return {err:"O GitHub não respondeu direito. Tente de novo."};
+  const j=await r.json();
+  if (!j.private) return {err:"Esse cofre está público. Ele precisa ser privado (Private), senão qualquer pessoa vê seus dados. Nada foi salvo."};
+  let sha; try{ sha=await nvGetSha(c); }catch(e){ return {err:nvErrMsg(e)}; }
+  return {c:{repo,token,sha}, existe:!!sha};
+}
+function openNuvem(){
+  sheet("Backup automático",(panel,close)=>{
+    const repo=el("input",{id:"nvRepo",placeholder:"seu-usuario/tino-backup",autocapitalize:"off",autocorrect:"off",spellcheck:"false",value:nvCfg().repo||""});
+    const tok=el("input",{id:"nvTok",type:"password",placeholder:"github_pat_…",autocomplete:"off",autocapitalize:"off",spellcheck:"false"});
+    const msg=el("p",{class:"sm",id:"nvMsg"});
+    const go=el("button",{class:"btn",id:"nvGo",onclick:async()=>{
+      go.disabled=true; msg.className="sm"; msg.textContent="Conferindo…";
+      const res=await nvConnect(repo.value, tok.value); go.disabled=false;
+      if (res.err){ msg.className="sm warn"; msg.textContent=res.err; return; }
+      nvSet(Object.assign(res.c,{at:null,err:null}));
+      if (res.existe){ // já tem backup lá: ela escolhe, nada é trocado sozinho
+        rc(panel, head("Já tem um backup lá",close),
+          el("p",{class:"sm"},"Esse cofre já tem um backup do Tino. Se este aparelho está vazio (app reinstalado, celular novo), traga ele pra cá."),
+          el("div",{class:"actions"},
+            el("button",{class:"btn",id:"nvPull",onclick:()=>{ close(); nvRestore(); }},"Ver e restaurar o backup da nuvem"),
+            nvHasData() ? el("button",{class:"btn ghost",id:"nvPush",onclick:async()=>{ close(); toast((await nvSave())?"Backup automático ligado. Salvei os dados deste aparelho.":nvCfg().err); }},"Manter os dados deste aparelho") : null),
+          el("p",{class:"muted sm"},"Se escolher manter, o GitHub ainda guarda a versão antiga no histórico dele."));
+        renderNuvem(); return;
+      }
+      msg.textContent="Salvando o primeiro backup…";
+      const ok=await nvSave(true); renderNuvem();
+      if (ok){ close(); toast("Backup automático ligado. A partir de agora eu salvo sozinho."); }
+      else { msg.className="sm warn"; msg.textContent=nvCfg().err; }
+    }},"Conectar");
+    rc(panel, head("Backup automático",close),
+      el("p",{class:"sm"},"Seus dados ficam salvos sozinhos num cofre privado seu no GitHub, sempre que algo muda. É grátis. Faz isso uma vez só:"),
+      el("ol",{class:"nvsteps"},
+        el("li",null,"Entre no GitHub e crie um repositório chamado ",el("b",null,"tino-backup"),", marcando ",el("b",null,"Private"),". ",el("a",{href:"https://github.com/new",target:"_blank",rel:"noopener"},"Abrir")),
+        el("li",null,"Crie uma chave: em ",el("b",null,"Repository access")," escolha ",el("b",null,"Only select repositories")," › tino-backup. Em ",el("b",null,"Permissions › Contents")," escolha ",el("b",null,"Read and write"),". Validade: a mais longa. ",el("a",{href:"https://github.com/settings/personal-access-tokens/new",target:"_blank",rel:"noopener"},"Abrir")),
+        el("li",null,"Copie a chave e cole aqui embaixo.")),
+      el("div",{class:"nvform"}, el("label",{for:"nvRepo"},"Cofre (usuário/nome)"), repo, el("label",{for:"nvTok"},"Chave"), tok),
+      el("p",{class:"muted sm"},"A chave fica só neste aparelho. Ela não vai pro backup nem pro código do app, e só abre esse cofre."),
+      msg, el("div",{class:"actions"}, go));
+  });
+}
+function renderNuvem(){
+  const box=$("#nvBox"); if (!box) return; const c=nvCfg();
+  if (!nvOn()){
+    rc(box, el("h3",null,"Backup automático"),
+      el("p",{class:"muted sm",style:"margin:0 0 8px"},"Salva sozinho num cofre privado seu no GitHub, a cada mudança. Grátis, sem precisar exportar arquivo."),
+      el("div",{class:"actions"}, el("button",{class:"btn",id:"nvSetup",onclick:openNuvem},"Ligar backup automático")));
+    return;
+  }
+  const st = c.err ? el("p",{class:"sm warn",id:"nvSt"},c.err)
+    : el("p",{class:"sm",id:"nvSt"}, c.at ? [el("span",{class:"nvok"},"● "), "Ligado. Último salvamento ", nvQuando(c.at), "."] : "Ligado. Salvo na próxima mudança.");
+  rc(box, el("h3",null,"Backup automático"), el("p",{class:"muted sm",style:"margin:0"},"Cofre: "+c.repo), st,
+    el("div",{class:"actions"},
+      el("button",{class:"btn ghost",id:"nvNow",onclick:async()=>{ toast((await nvSave(true))?"Salvo na nuvem.":(nvCfg().err||"Não deu pra salvar agora.")); }},"Salvar agora"),
+      el("button",{class:"btn ghost",id:"nvPullBtn",onclick:nvRestore},"Restaurar da nuvem"),
+      el("button",{class:"btn ghost",id:"nvOff",onclick:()=>{ clearTimeout(nvTimer); try{ localStorage.removeItem(NV_KEY); }catch(e){} renderNuvem(); toast("Backup automático desligado. O que já está no GitHub continua lá."); }},"Desligar")),
+    c.err && /chave/.test(c.err) ? el("button",{class:"link",id:"nvReconnect",onclick:openNuvem},"Conectar com uma chave nova") : null);
+}
+function nvBoot(){
+  window.addEventListener("online",()=>{ if (nvCfg().err) nvSoon(1500); });
+  document.addEventListener("visibilitychange",()=>{ if (document.visibilityState==="hidden" && nvTimer){ clearTimeout(nvTimer); nvTimer=null; nvSave(); } });
+  const c=nvCfg(); if (nvOn() && (c.err || !c.at)) nvSoon(4000);
+  renderNuvem();
+}
 function afterLoad(){
+  try { nvBoot(); } catch(e){}
   try { brandIntro(); } catch(e){}
   goalSel.value=String(state.config.goal);
   const has = Object.values(state.months).some(l=>l&&l.length);
@@ -5362,7 +5500,7 @@ state.demo = false; state.view="inicio"; render();
 })();
 
 // exposto para teste
-window.__sobrou = {sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
+window.__sobrou = {nvCfg, nvSave, nvSoon, nvConnect, nvRestore, openNuvem, renderNuvem, saveMonth, backupNote, sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
   nameOf, knownName, eff, needsReview, reviewList, takeSnap, restoreSnap, importsList, undoImport, pendingOf, paidOf, openTx, openSplit, openPayment, ICON_PACK, normShared, cofreTotal, allocTotal, cofreLivre, metaInfo, parcelList, upcoming, fixedList, fixedSuggestions, backupData, parseBackup, doRestore, exportBackup, goalsList,
   placeOf, spendOf, groupBy, anaTx, anaPeriod, compareMonths, limitStatus, limitNotes, limitsList, normLimits, normAnalise, insights, refundsOf, openLimit, backupCounts,
   SVG_ICONS, MASCOT, BANKS, bankOf, mascotEl, reactionFor, askSobrou, SobrouDados, decorate, unusualTx, normMascote,
