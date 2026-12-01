@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="sobrou-versao" content="v46">
+<meta name="sobrou-versao" content="v47">
 <meta name="description" content="Controle de gastos que lê o extrato e mostra quanto sobrou.">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow">
@@ -738,6 +738,47 @@ textarea{font:inherit}
 @keyframes mBob{0%,100%{transform:translateY(0) scale(1,1)}20%{transform:scale(1.06,.94)}50%{transform:translateY(-22px) scale(.97,1.04)}80%{transform:translateY(0) scale(1.03,.97)}}
 @media (prefers-reduced-motion:reduce){.hello.hero .hring-arc{transition:none}}
 
+/* ===== Cartões (v47) ===== */
+#livreList .ccline{cursor:pointer;border-radius:12px;-webkit-tap-highlight-color:transparent}
+#livreList .ccline:active{background:var(--bg)}
+#livreList .ccline b.num::after{content:" ›";color:var(--muted);font-weight:400}
+.ccsheet .cctit{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:26px;margin:0}
+.ccsheet .ccsub{font-size:12px;color:var(--muted);margin:2px 0 0}
+.ccsheet .ccbig{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:38px;margin:4px 0 12px;font-variant-numeric:lining-nums tabular-nums}
+.ccrail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:4px 20px 14px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ccrail::-webkit-scrollbar{display:none}
+.ccard{flex:0 0 84%;scroll-snap-align:center;position:relative;aspect-ratio:1.586;border-radius:16px;padding:14px 16px;color:#fff;
+  display:grid;grid-template-rows:auto 1fr auto;background:var(--c1);
+  background-image:linear-gradient(160deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,0) 38%,rgba(0,0,0,.18) 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 12px 22px -14px rgba(0,0,0,.55);overflow:hidden;opacity:.55;transition:opacity .3s,transform .3s;transform:scale(.96)}
+.ccard.on{opacity:1;transform:none}
+.ccard .cc-top,.ccard .cc-bot{display:flex;justify-content:space-between;align-items:center}
+.ccard .cc-bot{align-items:flex-end}
+.ccard .cc-mid{display:flex;justify-content:space-between;align-items:center}
+.ccard .cc-logo{height:26px;display:flex;align-items:center}
+.ccard .cc-logo .logo{width:26px;height:26px;border-radius:7px;overflow:hidden;display:inline-flex}
+.ccard .cc-logo .logo img{width:26px;height:26px}
+.ccard .cc-nu{font:800 30px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;letter-spacing:-2px;margin-top:-4px}
+.ccard .cc-pill{font-size:10px;font-weight:700;background:rgba(255,255,255,.2);padding:4px 10px;border-radius:999px}
+.ccard .cc-line{font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.28em;text-transform:uppercase;opacity:.92}
+.ccard .cc-k{display:block;font:600 8px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.1em;opacity:.75;text-transform:uppercase}
+.ccard .cc-v{display:block;font:700 12px/1.3 ui-monospace,Menlo,monospace;letter-spacing:.04em;margin-top:2px}
+.ccard .cc-right{display:flex;align-items:flex-end;gap:10px;text-align:right}
+.ccard svg{display:block}
+.ccsec{font:600 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:6px 0 8px}
+.cctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;position:relative}
+.cctl::before{content:"";position:absolute;left:12%;right:12%;top:53px;border-top:2px dotted #B9C1D6}
+.cctl>div{position:relative;border-radius:14px;padding:10px 4px 10px;text-align:center;background:transparent;border:1px solid transparent}
+.cctl>div.on{border-color:var(--brand);background:#EEF2FA}
+.cctl b{display:block;font-size:12px;text-transform:capitalize}
+.cctl i{display:block;font-style:normal;font-size:9px;font-weight:700;color:var(--brand);height:14px;line-height:14px}
+.cctl .dot{display:block;width:10px;height:10px;border-radius:50%;border:2px solid var(--ink);background:var(--surface);margin:8px auto;position:relative;z-index:1}
+.cctl span{display:block;font:600 11px/1.2 ui-monospace,Menlo,monospace}
+.cctl>div:not(.on) span{color:var(--muted)}
+.cccor{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 4px}
+.cccor button{width:36px;height:36px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+.cccor button[aria-pressed=true]{border-color:var(--ink)}
+.ccsheet select{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
 /* ===== Backup automático (v46) ===== */
 .nvbox{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
 .nvbox h3{font-size:15px;margin:0 0 4px}
@@ -1323,7 +1364,7 @@ function normGoals(g){
 }
 function normFixed(f){ const obj=o=>o&&typeof o==="object"&&!Array.isArray(o)?{...o}:{}; return {manual:asArr(f&&f.manual).filter(x=>x&&x.name&&+x.value>0).map(x=>({...x,id:x.id||uid(),value:+x.value})), hide:asArr(f&&f.hide).map(String), ok:asArr(f&&f.ok).map(String), end:obj(f&&f.end), over:obj(f&&f.over)}; }
 function normShared(s){ return {items:asArr(s&&s.items).filter(i=>i&&i.who&&+i.total>0&&(i.dir==="in"||i.dir==="out")).map(i=>({...i,id:i.id||uid(),total:r2(+i.total),date:String(i.date||localISO()),parc:(i.parc&&+i.parc.n>1&&/^\d{4}-\d{2}$/.test(i.parc.start||""))?{n:Math.min(48,Math.round(+i.parc.n)),start:i.parc.start}:undefined,payments:asArr(i.payments).filter(p=>p&&+p.amount>0).map(p=>({...p,id:p.id||uid(),amount:r2(+p.amount)}))}))}; }
-function applyConfig(d){ if(!d) return; state.config.goal = +d.goal||20; state.config.goalMin = +d.goalMin>0 ? r2(+d.goalMin) : null; state.config.goalByMonth = Object.fromEntries(Object.entries(d.goalByMonth&&typeof d.goalByMonth==="object"?d.goalByMonth:{}).filter(([k,v])=>/^\d{4}-\d{2}$/.test(k)&&+v>=0&&+v<=100).map(([k,v])=>[k,+v])); state.config.rules = Object.fromEntries(Object.entries(d.rules||{}).map(([k,v])=>[k,migCat(v)])); state.config.names = (d.names&&typeof d.names==="object")?{...d.names}:{}; state.config.renda = typeof d.renda==="number" ? d.renda : null; state.config.kw = Array.isArray(d.kw) ? d.kw.filter(x=>x&&x.cat&&Array.isArray(x.words)).map(x=>({words:x.words.map(String),cat:migCat(String(x.cat))})) : []; state.config.backupAt = typeof d.backupAt==="string" ? d.backupAt : null; state.config.limits = normLimits(d.limits); state.config.analise = normAnalise(d.analise); state.config.mascote = normMascote(d.mascote); }
+function applyConfig(d){ if(!d) return; state.config.goal = +d.goal||20; state.config.goalMin = +d.goalMin>0 ? r2(+d.goalMin) : null; state.config.goalByMonth = Object.fromEntries(Object.entries(d.goalByMonth&&typeof d.goalByMonth==="object"?d.goalByMonth:{}).filter(([k,v])=>/^\d{4}-\d{2}$/.test(k)&&+v>=0&&+v<=100).map(([k,v])=>[k,+v])); state.config.rules = Object.fromEntries(Object.entries(d.rules||{}).map(([k,v])=>[k,migCat(v)])); state.config.names = (d.names&&typeof d.names==="object")?{...d.names}:{}; state.config.renda = typeof d.renda==="number" ? d.renda : null; state.config.kw = Array.isArray(d.kw) ? d.kw.filter(x=>x&&x.cat&&Array.isArray(x.words)).map(x=>({words:x.words.map(String),cat:migCat(String(x.cat))})) : []; state.config.backupAt = typeof d.backupAt==="string" ? d.backupAt : null; state.config.limits = normLimits(d.limits); state.config.analise = normAnalise(d.analise); state.config.mascote = normMascote(d.mascote); state.config.cartoes = normCartoes(d.cartoes); }
 function lsLoad(){
   const j=lsGet(LS);
   if (j){ state.months=normMonths(j.months); applyConfig(j.config); }
@@ -1356,7 +1397,7 @@ function dbWrite(path, body, errMsg){
 }
 function persist(path, body, errMsg){ try{ nvSoon(); }catch(e){} if(state.store==="local"){ lsSave(); return Promise.resolve(true); } if(state.store!=="db"){ canWrite(); return Promise.resolve(false); } return dbWrite(path, JSON.parse(JSON.stringify(body)), errMsg); }
 function saveMonth(k){ return persist("months/"+k, {txns: state.months[k]||[]}); }
-function saveConfig(){ return persist("config/main", {goal:state.config.goal, goalMin:state.config.goalMin??null, goalByMonth:state.config.goalByMonth||{}, rules:state.config.rules, names:state.config.names||{}, renda: state.config.renda ?? null, kw:state.config.kw||[], backupAt:state.config.backupAt||null, limits:normLimits(state.config.limits), analise:normAnalise(state.config.analise), mascote:normMascote(state.config.mascote)}, "Não consegui salvar os ajustes."); }
+function saveConfig(){ return persist("config/main", {goal:state.config.goal, goalMin:state.config.goalMin??null, goalByMonth:state.config.goalByMonth||{}, rules:state.config.rules, names:state.config.names||{}, renda: state.config.renda ?? null, kw:state.config.kw||[], backupAt:state.config.backupAt||null, limits:normLimits(state.config.limits), analise:normAnalise(state.config.analise), mascote:normMascote(state.config.mascote), cartoes:normCartoes(state.config.cartoes)}, "Não consegui salvar os ajustes."); }
 
 // ---------- dados de exemplo (só para visualizar) ----------
 function demoData(){
@@ -4562,7 +4603,7 @@ function acctPick(cur, id){
 function liveBalances(){
   const b=state.balances; if (!b) return null;
   const since=b.date||"0000-00-00";
-  const after=Object.values(state.months).flat().filter(t=>t.acct && t.acct!==IFOOD && t.acct!=="Dinheiro" && (t.date>since || (t.date===since && b.at && t.ts && t.ts>b.at)));
+  const today=localISO(); const after=Object.values(state.months).flat().filter(t=>t.acct && t.acct!==IFOOD && t.acct!=="Dinheiro" && t.date<=today && (t.date>since || (t.date===since && b.at && t.ts && t.ts>b.at)));
   const accounts=(b.accounts||[]).map(x=>{
     const k=bankKey(x.name); const tx=after.filter(t=>!isCredit(t.acct) && acctBankKey(t.acct)===k);
     const d=r2(tx.reduce((a,t)=>a+t.amount,0)); const base=+x.value||0;
@@ -4594,7 +4635,7 @@ function renderLivre(){
   txt.textContent = `Contas ${brl(bi.acc)} menos faturas abertas ${brl(bi.cards)}.` + (L.date ? ` Parte dos saldos que você conferiu em ${fmtD(L.date)}`+(bi.moved?" e soma o que entrou e saiu depois.":".") : " Sem data: atualize os saldos.");
   const line=(x,kind)=>{
     const sub = x.n ? `${brl(x.base)} em ${fmtD(L.date)} ${x.delta<0?"−":"+"} ${brl(Math.abs(x.delta))}${kind==="cartao"?" no crédito":""}` : null;
-    return el("div",null, el("span",{class:"acrow"},acctBadge(x.name,kind), el("span",{class:"acnm"}, x.name, sub?el("small",{class:"muted acsub"},sub):null)),
+    return el("div",kind==="cartao"?{class:"ccline",role:"button",tabindex:"0","aria-label":"Ver o cartão "+x.name,onclick:()=>openCartao(x.name),onkeydown:e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openCartao(x.name); } }}:null, el("span",{class:"acrow"},acctBadge(x.name,kind), el("span",{class:"acnm"}, x.name, sub?el("small",{class:"muted acsub"},sub):null)),
       el("b",{class:"num"+(kind==="cartao"?" neg":"")}, (kind==="cartao"?"−":"")+brl(x.value)));
   };
   for (const x of L.accounts) lst.append(line(x,"conta"));
@@ -5461,6 +5502,126 @@ function nvBoot(){
   const c=nvCfg(); if (nvOn() && (c.err || !c.at)) nvSoon(4000);
   renderNuvem();
 }
+// ---- cartões (v47) ----
+var CC_COR = {roxo:["#820AD1","#820AD1","Roxo"], preto:["#1C1C1F","#1C1C1F","Preto"], grafite:["#3B3D42","#3B3D42","Grafite"], laranja:["#EC7000","#EC7000","Laranja"],
+  azul:["#1F3B8C","#1F3B8C","Azul"], cereja:["#8E1F36","#8E1F36","Cereja"], verde:["#1E6B4A","#1E6B4A","Verde"]};
+var CC_REDE = {mastercard:"Mastercard", visa:"Visa", elo:"Elo", nenhuma:"Não mostrar"};
+var CC_REDE_PADRAO = {nubank:"mastercard", itau:"visa", c6:"mastercard", mercadopago:"visa", caixa:"elo"};
+var CC_PADRAO = {nubank:"roxo", itau:"laranja", c6:"preto", mercadopago:"azul", caixa:"azul"};
+function normCartoes(c){
+  const o={}; if (!c||typeof c!=="object") return o;
+  for (const [k,v] of Object.entries(c)){ if(!v||typeof v!=="object") continue;
+    o[k]={limit: +v.limit>0 ? r2(+v.limit) : null, due: (+v.due>=1&&+v.due<=31) ? Math.round(+v.due) : null, cor: CC_COR[v.cor] ? v.cor : null,
+      rede: CC_REDE[v.rede] ? v.rede : null, linha: typeof v.linha==="string" ? v.linha.trim().slice(0,22) : null}; }
+  return o;
+}
+const ccKeyIdx = i => `${Math.floor(i/12)}-${String(i%12+1).padStart(2,"0")}`;
+const ccMes = i => MNAMES[i%12].slice(0,3)+(Math.floor(i/12)!==new Date().getFullYear()?" "+String(Math.floor(i/12)).slice(2):"");
+// parcelas do cartão que ainda vão cair, por mês (índice do mês -> valor da fatura, valor cheio do cartão)
+function cardFuture(k){
+  const Ti=mIndex(thisMonth()), out={};
+  const cred=Object.entries(state.months).flatMap(([mk,l])=>(l||[]).filter(t=>t.amount<0 && isCredit(t.acct) && acctBankKey(t.acct)===k).map(t=>({...t,mk})));
+  const last={};
+  for (const t of cred){ if (t.parc) continue; const m=String(t.desc||"").match(/parcela (\d+)\/(\d+)/i); if (!m) continue;
+    const key=fixKey(t.desc), n=+m[1]; if (!last[key] || mIndex(last[key].mk)<mIndex(t.mk) || (last[key].mk===t.mk && last[key].n<n)) last[key]={n, tot:+m[2], v:-t.amount, mk:t.mk}; }
+  const ov=(state.fixed&&state.fixed.over)||{};
+  for (const [key,p] of Object.entries(last)){ const o=ov["p:"+key]; const tot=o&&o.tot?o.tot:p.tot;
+    for (let j=1; p.n+j<=tot; j++){ const mi=mIndex(p.mk)+j; if (mi>Ti) out[mi]=r2((out[mi]||0)+p.v); } }
+  for (const t of cred){ const mi=mIndex(t.mk); if (mi>Ti && !(!t.parc && /parcela \d+\/\d+/i.test(t.desc||""))) out[mi]=r2((out[mi]||0)-t.amount); }
+  return out;
+}
+function cardInfo(name){
+  const L=liveBalances(); const x=L && L.cards.find(c=>c.name===name); if (!x) return null;
+  const k=bankKey(name), cfg=(state.config.cartoes||{})[k]||{};
+  const bank=BANK_CANON[k] || canonBank(name).replace(/^fatura\s+/i,"") || name;
+  const fut=cardFuture(k), futTotal=r2(Object.values(fut).reduce((a,v)=>a+v,0));
+  const now=new Date(); let dueIdx=mIndex(thisMonth()), dueTxt=null;
+  if (cfg.due){ if (now.getDate()>cfg.due) dueIdx++; const y=Math.floor(dueIdx/12), m=dueIdx%12+1; const d=Math.min(cfg.due, new Date(y,m,0).getDate()); dueTxt=`${String(d).padStart(2,"0")}/${String(m).padStart(2,"0")}`; }
+  const Ti=mIndex(thisMonth()), prox=[1,2,3].map(i=>({i:dueIdx+i, label:ccMes(dueIdx+i), value:fut[Ti+i]||0}));
+  const livre = cfg.limit ? r2(cfg.limit - x.value - futTotal) : null;
+  return {k, name, bank, aberta:x.value, base:x.base, n:x.n, limit:cfg.limit, livre, due:cfg.due, dueTxt, dueIdx, prox, futTotal, cor:cfg.cor || CC_PADRAO[k] || "azul", rede:cfg.rede || CC_REDE_PADRAO[k] || "nenhuma", linha:cfg.linha ?? ""};
+}
+function ccSvg(html, w, h){ const sp=el("span",{"aria-hidden":"true"}); sp.innerHTML=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${html}</svg>`; return sp; }
+const ccChip = () => ccSvg('<defs><linearGradient id="ccg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6E3A1"/><stop offset=".5" stop-color="#D8B661"/><stop offset="1" stop-color="#B8913F"/></linearGradient></defs><rect x=".5" y=".5" width="37" height="27" rx="5" fill="url(#ccg)" stroke="rgba(0,0,0,.25)"/><path d="M13 .5v27M25 .5v27M.5 10h12.5M25 10h12.5M.5 18h12.5M25 18h12.5M13 14h12" stroke="rgba(90,60,10,.45)" fill="none"/>', 38, 28);
+const ccWave = () => ccSvg('<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".9"><path d="M4 7c2.5 3 2.5 7 0 10"/><path d="M9 4c4 4.5 4 11.5 0 16"/><path d="M14 1c5.5 6 5.5 16 0 22"/></g>', 22, 24);
+function ccRede(r){
+  if (r==="mastercard") return ccSvg('<circle cx="13" cy="12" r="11" fill="#EB001B"/><circle cx="27" cy="12" r="11" fill="#F79E1B"/><path d="M20 3.6a11 11 0 0 1 0 16.8a11 11 0 0 1 0-16.8z" fill="#FF5F00"/>', 40, 24);
+  if (r==="visa") return el("span",{style:"font:italic 900 20px/1 Arial,Helvetica,sans-serif;letter-spacing:-.5px"},"VISA");
+  if (r==="elo") return el("span",{style:"font:800 18px/1 Arial,Helvetica,sans-serif"},"elo");
+  return null;
+}
+function cardArt(c, on){
+  const logo = c.k==="nubank" ? el("span",{class:"cc-nu"},"nu") : acctBadge(c.bank,"cartao");
+  return el("div",{class:"ccard"+(on?" on":""),style:`--c1:${(CC_COR[c.cor]||CC_COR.azul)[0]}`,role:"img","aria-label":`Cartão ${c.bank}`,"data-k":c.name},
+    el("div",{class:"cc-top"}, el("span",{class:"cc-logo"},logo), el("span",{class:"cc-pill"},"Aberta")),
+    el("div",{class:"cc-mid"}, ccChip(), c.linha ? el("span",{class:"cc-line"},c.linha) : el("span"), ccWave()),
+    el("div",{class:"cc-bot"},
+      el("span",null, el("span",{class:"cc-k"},"Vence"), el("span",{class:"cc-v"}, c.dueTxt||"--/--")),
+      el("span",{class:"cc-right"}, el("span",null, el("span",{class:"cc-k"},"Limite livre"), el("span",{class:"cc-v"}, c.livre==null ? "—" : brl(c.livre))), ccRede(c.rede))));
+}
+function openCartao(name){
+  const all=()=>{ const L=liveBalances(); return L ? L.cards.map(x=>x.name) : []; };
+  let cur=name;
+  sheet("Cartões",(panel,close)=>{
+    panel.classList.add("ccsheet");
+    const draw=()=>{
+      const names=all(); if (!names.includes(cur)) cur=names[0]; const c=cur && cardInfo(cur); if (!c){ close(); return; }
+      const cards=names.map(n=>cardInfo(n)).filter(Boolean);
+      const rail=el("div",{class:"ccrail",id:"ccRail"}, cards.map(x=>cardArt(x, x.name===cur)));
+      const bill=el("p",{class:"ccbig",id:"ccAberta"}, brl(c.aberta));
+      const sub=el("p",{class:"ccsub",id:"ccSub"});
+      const tl=el("div",{class:"cctl",id:"ccProx"}); const sec=el("p",{class:"ccsec"}); const info=el("div");
+      const fill=x=>{
+        bill.textContent=brl(x.aberta);
+        sub.textContent=`Fatura de ${MNAMES[x.dueIdx%12]} · ${x.bank}`+(x.dueTxt?` · vence ${x.dueTxt}`:"");
+        sec.textContent="Próximas faturas · "+x.bank;
+        rc(tl, el("div",{class:"on"}, el("b",null,ccMes(x.dueIdx)), el("i",null,"Aberta"), el("span",{class:"dot"}), el("span",null,brl(x.aberta))),
+          ...x.prox.map(p=>el("div",null, el("b",null,p.label), el("i",null,""), el("span",{class:"dot"}), el("span",null,brl(p.value)))));
+        rc(info,
+          el("p",{class:"muted sm"}, x.limit ? `Limite total ${brl(x.limit)}. O livre desconta a fatura aberta e as parcelas que ainda vão cair (${brl(x.futTotal)}), como o banco faz.` : "Anote o limite em Ajustar que eu mostro o limite livre."),
+          el("p",{class:"muted sm"}, "As próximas faturas mostram as parcelas já marcadas."+(x.n?` A aberta anda sozinha com o que você lança no crédito.`:"")));
+      };
+      fill(c);
+      rail.addEventListener("scroll",()=>{ clearTimeout(rail.__t); rail.__t=setTimeout(()=>{
+        const kids=[...rail.children]; const mid=rail.scrollLeft+rail.clientWidth/2;
+        let best=0, bd=1e9; kids.forEach((k,i)=>{ const d=Math.abs(k.offsetLeft+k.offsetWidth/2-mid); if (d<bd){ bd=d; best=i; } });
+        const x=cards[best]; if (!x || x.name===cur) return; cur=x.name; kids.forEach((k,i)=>k.classList.toggle("on", i===best)); fill(x);
+      }, 90); }, {passive:true});
+      rc(panel, el("div",{class:"hd"}, el("div",null, el("h2",{class:"cctit"},"Cartões"), sub), el("button",{class:"close","aria-label":"Fechar",onclick:close},"✕")),
+        bill, rail, sec, tl, info,
+        el("div",{class:"actions"}, el("button",{class:"btn ghost",id:"ccEdit",onclick:edit},"Ajustar este cartão")));
+      requestAnimationFrame(()=>{ const on=rail.querySelector(".on"); if (on) rail.scrollLeft = on.offsetLeft - (rail.clientWidth-on.offsetWidth)/2; });
+    };
+    const edit=()=>{
+      if (!canWrite()) return;
+      const c=cardInfo(cur); let cor=c.cor;
+      const fmtIn=v=>v? (+v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}) : "";
+      const lim=el("input",{id:"ccLim",inputmode:"decimal",placeholder:"Ex.: 5.000,00",value:fmtIn(c.limit)});
+      const due=el("input",{id:"ccDue",inputmode:"numeric",placeholder:"Ex.: 10",value:c.due||""});
+      const lin=el("input",{id:"ccLinha",placeholder:"Ex.: Gold, Platinum",value:c.linha||"",maxlength:"22"});
+      const rede=el("select",{id:"ccRede"}, Object.entries(CC_REDE).map(([id,nm])=>el("option",{value:id,selected:id===c.rede},nm)));
+      const cores=el("div",{class:"cccor"}, Object.entries(CC_COR).map(([id,[a,b,nm]])=>el("button",{type:"button","aria-label":nm,"aria-pressed":String(id===cor),"data-cor":id,style:`background:${a}`,
+        onclick:()=>{ cor=id; cores.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.cor===cor))); }})));
+      const save=()=>{
+        if (!canWrite()) return;
+        const l=parseFloat(String(lim.value).replace(/\./g,"").replace(",",".")); const d=parseInt(due.value,10);
+        if (String(due.value).trim() && !(d>=1&&d<=31)){ toast("O vencimento é um dia de 1 a 31."); return; }
+        state.config.cartoes = state.config.cartoes || {};
+        state.config.cartoes[c.k] = normCartoes({x:{limit:l>0?l:null, due:d||null, cor, rede:rede.value, linha:lin.value}}).x;
+        saveConfig(); toast("Cartão atualizado."); draw();
+      };
+      rc(panel, head("Ajustar "+c.bank, draw),
+        el("label",{class:"field"},"Limite total do cartão (R$)",lim),
+        el("label",{class:"field"},"Dia do vencimento",due),
+        el("label",{class:"field"},"Nome do cartão (opcional)",lin),
+        el("label",{class:"field"},"Bandeira",rede),
+        el("p",{class:"sm",style:"margin:10px 0 0;font-weight:600"},"Cor do cartão"), cores,
+        el("p",{class:"muted sm"},"Tudo isso você vê no app do banco. Fica só nos seus dados."),
+        el("div",{class:"actions"}, el("button",{class:"btn",id:"ccSave",onclick:save},"Salvar"), el("button",{class:"btn ghost",onclick:draw},"Voltar")));
+    };
+    draw();
+  });
+}
 function afterLoad(){
   try { nvBoot(); } catch(e){}
   try { brandIntro(); } catch(e){}
@@ -5500,7 +5661,7 @@ state.demo = false; state.view="inicio"; render();
 })();
 
 // exposto para teste
-window.__sobrou = {nvCfg, nvSave, nvSoon, nvConnect, nvRestore, openNuvem, renderNuvem, saveMonth, backupNote, sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
+window.__sobrou = {openCartao, cardInfo, cardFuture, normCartoes, nvCfg, nvSave, nvSoon, nvConnect, nvRestore, openNuvem, renderNuvem, saveMonth, backupNote, sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
   nameOf, knownName, eff, needsReview, reviewList, takeSnap, restoreSnap, importsList, undoImport, pendingOf, paidOf, openTx, openSplit, openPayment, ICON_PACK, normShared, cofreTotal, allocTotal, cofreLivre, metaInfo, parcelList, upcoming, fixedList, fixedSuggestions, backupData, parseBackup, doRestore, exportBackup, goalsList,
   placeOf, spendOf, groupBy, anaTx, anaPeriod, compareMonths, limitStatus, limitNotes, limitsList, normLimits, normAnalise, insights, refundsOf, openLimit, backupCounts,
   SVG_ICONS, MASCOT, BANKS, bankOf, mascotEl, reactionFor, askSobrou, SobrouDados, decorate, unusualTx, normMascote,
