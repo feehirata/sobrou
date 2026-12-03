@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="sobrou-versao" content="v47">
+<meta name="sobrou-versao" content="v48">
 <meta name="description" content="Controle de gastos que lê o extrato e mostra quanto sobrou.">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow">
@@ -1319,12 +1319,19 @@ function loadScript(src){ return new Promise((res,rej)=>{ const s=document.creat
 let pdfReady=null;
 function ensurePdf(){
   if (!pdfReady) pdfReady = (async()=>{
-    const base="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
-    await loadScript(base+"pdf.min.js");
-    await loadScript(base+"pdf.worker.min.js"); // roda na própria página
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = base+"pdf.worker.min.js";
-    return window.pdfjsLib;
-  })();
+    const bases=[]; if (/^https?:$/.test(location.protocol) && !/claude/.test(location.hostname)) bases.push(new URL("pdfjs/", location.href).href);
+    bases.push("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/");
+    let last;
+    for (const base of bases){
+      try{
+        if (!window.pdfjsLib) await loadScript(base+"pdf.min.js");
+        if (!window.pdfjsWorker) await loadScript(base+"pdf.worker.min.js"); // roda na própria página
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = base+"pdf.worker.min.js";
+        return window.pdfjsLib;
+      }catch(e){ last=e; }
+    }
+    throw last||new Error("load");
+  })().catch(e=>{ pdfReady=null; throw e; });
   return pdfReady;
 }
 async function pdfLines(buf, password){
