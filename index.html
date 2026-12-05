@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="sobrou-versao" content="v49">
+<meta name="sobrou-versao" content="v50">
 <meta name="description" content="Controle de gastos que lê o extrato e mostra quanto sobrou.">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow">
@@ -1234,6 +1234,7 @@ function parseLines(lines, fileText){
   for (const raw of lines){
     const line = raw.replace(/\s+/g," ").trim(); if(!line) continue;
     const n = norm(line);
+    { const md=n.match(/^(\d{1,2}) (jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?(?: (20\d{2}))?\b/); if (md && /total de (entradas|saidas)/.test(n)) lastDate=[md[3]?+md[3]:year, MON[md[2]], +md[1]]; }
     if (/total de entradas|entradas no periodo/.test(n)) { mode="in"; continue; }
     if (/total de saidas|saidas no periodo/.test(n)) { mode="out"; continue; }
     // data
@@ -1307,12 +1308,13 @@ const isImage = f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|heic|gif)$/i.
 async function readImage(file){
   const s = await getSample(); if(!s) throw {code:"no_sample"};
   const today = localISO();
-  const prompt = `Esta imagem é um print de extrato, fatura ou app de banco/benefício brasileiro (ex.: Nubank, Itaú, iFood Benefícios). Hoje é ${today}. Liste TODOS os lançamentos visíveis. Ignore saldos, totais, limites e propagandas. Para cada lançamento: date no formato AAAA-MM-DD (se faltar o ano, use o mais provável perto de hoje; se só aparecer "hoje"/"ontem", converta), desc curta como aparece, amount em reais como número com sinal: negativo para gasto/saída/compra/pix enviado, positivo para entrada/recebimento/recarga de benefício/estorno. Em fatura de cartão de crédito, toda compra é negativa mesmo que apareça sem sinal; só pagamento recebido, estorno e crédito são positivos. Também diga o banco ou app em "source" se der pra ver. Responda só com JSON neste formato: {"source":"Nubank","items":[{"date":"2026-11-05","desc":"iFood","amount":-45.9}]}`;
+  const prompt = `Esta imagem é um print de extrato, fatura ou app de banco/benefício brasileiro (ex.: Nubank, Itaú, iFood Benefícios). Hoje é ${today}. Liste TODOS os lançamentos visíveis. Ignore saldos, totais, limites e propagandas. Para cada lançamento: date no formato AAAA-MM-DD (se faltar o ano, use o mais provável perto de hoje; se só aparecer "hoje"/"ontem", converta), desc curta como aparece, amount em reais como número com sinal: negativo para gasto/saída/compra/pix enviado, positivo para entrada/recebimento/recarga de benefício/estorno. Em fatura de cartão de crédito, toda compra é negativa mesmo que apareça sem sinal; só pagamento recebido, estorno e crédito são positivos. Também diga o banco ou app em "source" se der pra ver. Se aparecer saldo da conta (ex.: "Saldo do dia", "Saldo em conta", "Saldo final"), mande o mais recente em "saldo":{"date":"AAAA-MM-DD","value":1234.56}; se não aparecer, não mande "saldo". Responda só com JSON neste formato: {"source":"Nubank","saldo":{"date":"2026-11-05","value":1803.27},"items":[{"date":"2026-11-05","desc":"iFood","amount":-45.9}]}`;
   const r = await s.json(prompt,{images:[file]});
   const items = (r && Array.isArray(r.items)) ? r.items : (Array.isArray(r)?r:[]);
   const rows = items.filter(x=>x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) && isFinite(+x.amount) && +x.amount!==0)
     .map(x=>({date:String(x.date), desc:String(x.desc||"Lançamento").slice(0,90), amount:Math.round(+x.amount*100)/100}));
-  return {rows, source: r && r.source ? String(r.source) : ""};
+  const sd = r && r.saldo && /^\d{4}-\d{2}-\d{2}$/.test(String(r.saldo.date)) && isFinite(+r.saldo.value) ? {date:String(r.saldo.date), value:Math.round(+r.saldo.value*100)/100} : null;
+  return {rows, source: r && r.source ? String(r.source) : "", saldo: sd};
 }
 
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement("script"); s.src=src; s.onload=res; s.onerror=()=>rej(new Error("load")); document.head.append(s); }); }
@@ -1362,7 +1364,7 @@ const num0 = x => { const v=+x; return isFinite(v)?v:0; };
 const OLD_CAT={"Delivery e restaurantes":"Comida fora",["Reem"+"bolso"]:"Devolução"}; const migCat=c=>OLD_CAT[c]||c;
 function normTx(t){ t={...t, cat:(t.cat==="Reem"+"bolso"&&+t.amount<0)?"Não é meu":(t.cat?migCat(t.cat):t.cat)}; return {...t, id:t.id||uid(), date:String(t.date), desc:String(t.desc||"Lançamento"), amount:Math.round(num0(t.amount)*100)/100, cat:t.cat||categorize(String(t.desc||""),num0(t.amount))}; }
 function normMonths(m){ preMigReemb(m); const out={}; if(m&&typeof m==="object") for(const [k,l] of Object.entries(m)){ if(!/^\d{4}-\d{2}$/.test(k)) continue; out[k]=asArr(Array.isArray(l)?l:l&&l.txns).filter(t=>t&&/^\d{4}-\d{2}-\d{2}$/.test(String(t.date))&&isFinite(+t.amount)).map(normTx); } return out; }
-function normBalances(b){ if(!b||typeof b!=="object") return null; const L=a=>asArr(a).filter(x=>x).map(x=>({name:String(x.name||""),value:num0(x.value)})); return {date:b.date||null, accounts:L(b.accounts), cards:L(b.cards), ifood:num0(b.ifood), ifoodAt:/^\d{4}-\d{2}-\d{2}$/.test(String(b.ifoodAt||""))?b.ifoodAt:null, ifoodTs:+b.ifoodTs>0?+b.ifoodTs:null}; }
+function normBalances(b){ if(!b||typeof b!=="object") return null; const L=a=>asArr(a).filter(x=>x).map(x=>{ const o={name:String(x.name||""),value:num0(x.value)}; if(/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||""))){ o.date=x.date; if(+x.at>0) o.at=+x.at; } return o; }); return {date:b.date||null, accounts:L(b.accounts), cards:L(b.cards), ifood:num0(b.ifood), ifoodAt:/^\d{4}-\d{2}-\d{2}$/.test(String(b.ifoodAt||""))?b.ifoodAt:null, ifoodTs:+b.ifoodTs>0?+b.ifoodTs:null}; }
 function normSavings(s){ return {items:asArr(s&&s.items).filter(it=>it&&it.name).map(it=>({...it,id:it.id||uid(),history:asArr(it.history).filter(h=>h&&h.date&&isFinite(+h.value)).map(h=>({date:String(h.date),value:+h.value}))})).filter(it=>it.history.length)}; }
 function normGoals(g){
   const okDue = d => /^\d{4}-\d{2}/.test(String(d||""));
@@ -2768,7 +2770,7 @@ function openLivre(){
   }
   const ifd=el("input",{value:fmtIn(b.ifood||0),inputmode:"decimal",id:"ifoodsaldo"});
   box.append(group("Saldo nas contas","accounts"), group("Faturas abertas","cards"), el("label",{class:"field"},"Saldo do iFood Benefícios",ifd));
-  const go=el("button",{class:"btn",onclick:()=>{ if(!canWrite()) return; b.accounts=b.accounts.filter(x=>x.name.trim()); b.cards=b.cards.filter(x=>x.name.trim()); b.ifood=parse(ifd.value); b.date=localISO(); b.at=Date.now(); b.ifoodAt=localISO(); b.ifoodTs=Date.now(); state.balances=b; saveBalances(); close(); render(); toast("Saldos novinhos, anotados."); }},"Salvar saldos de hoje");
+  const go=el("button",{class:"btn",onclick:()=>{ if(!canWrite()) return; b.accounts=b.accounts.filter(x=>x.name.trim()).map(x=>({name:x.name,value:x.value})); b.cards=b.cards.filter(x=>x.name.trim()); b.ifood=parse(ifd.value); b.date=localISO(); b.at=Date.now(); b.ifoodAt=localISO(); b.ifoodTs=Date.now(); state.balances=b; saveBalances(); close(); render(); toast("Saldos novinhos, anotados."); }},"Salvar saldos de hoje");
   const sh=el("div",{class:"sheet",onclick:e=>{ if(e.target===sh) close(); }},
     el("div",{class:"panel",role:"dialog","aria-label":"Atualizar saldos"},
       el("div",{class:"hd"},el("h2",null,"Atualizar saldos"),el("button",{class:"close","aria-label":"Fechar",onclick:close},"✕")),
@@ -2909,14 +2911,14 @@ function openImport(){
   file.addEventListener("change",()=>handle([...file.files]));
   async function handle(files, password){
     if(!files.length) return;
-    let all=[], acct=null;
+    let all=[], acct=null, saldo=null;
     for (const f of files){
       status.textContent="Lendo "+f.name+"…";
       try{
         let rows, text="";
         if (isImage(f)){
           status.textContent="Lendo o print "+f.name+"… isso leva alguns segundos.";
-          try{ const r=await readImage(f); rows=r.rows.map(x=>({...x,img:true})); text=r.source; }
+          try{ const r=await readImage(f); rows=r.rows.map(x=>({...x,img:true})); text=r.source; if (r.saldo) saldo=r.saldo; }
           catch(e){
             const c=e&&e.code;
             status.textContent = c==="not_granted" ? "Pra ler prints, o app precisa da sua permissão pra usar o Claude. Feche e tente de novo, tocando em Permitir."
@@ -2934,7 +2936,7 @@ function openImport(){
             if (e && e.message==="load"){ status.textContent="Não consegui carregar o leitor de PDF. Verifique a internet e tente de novo."; return; }
             throw e;
           }
-          text=lines.join("\n"); rows=parseLines(lines,text);
+          text=lines.join("\n"); rows=parseLines(lines,text); try{ saldo = findSaldo(lines, rows) || saldo; }catch(e){}
         } else {
           text=await f.text();
           rows = /<OFX>|<STMTTRN>/i.test(text) ? parseOFX(text) : parseCSV(text);
@@ -2944,14 +2946,14 @@ function openImport(){
       }catch(e){ status.textContent="Não consegui ler "+f.name+". Mande esse arquivo na conversa com o Claude que ele organiza pra você."; return; }
     }
     if (!all.length){ status.textContent="Não achei lançamentos nesse arquivo. Se for uma foto ou print, mande na conversa com o Claude que ele lança pra você."; return; }
-    showPreview(all, acct);
+    showPreview(all, acct, saldo);
   }
   function askPassword(files){
     const inp=el("input",{type:"password",id:"pdfpass",placeholder:"Senha do PDF (geralmente o começo do CPF)"});
     body.replaceChildren(el("label",{class:"field"},"Esse PDF tem senha",inp), el("button",{class:"btn",onclick:()=>{ body.replaceChildren(drop); handle(files, inp.value); }},"Abrir"));
     inp.focus();
   }
-  function showPreview(rows0, acct){
+  function showPreview(rows0, acct, saldo){
     const CARD_IN=/pagamento|estorno|devolu|reembols|credito|cashback|ajuste|recebid|cancelad/;
     const rows = isCredit(acct) ? rows0.map(r=>r.img && r.amount>0 && !CARD_IN.test(norm(r.desc)) ? {...r, amount:-r.amount} : r) : rows0;
     computeAmb(); const dd = findDups(rows);
@@ -2959,7 +2961,7 @@ function openImport(){
     const cnt = t => items.filter(x=>x.dup===t).length;
     const dups = cnt("exact")+cnt("same");
     const sel=acctPick(acct||(state.tab==="ifood"?IFOOD:"Outra conta"),"acct");
-    sel.addEventListener("change",()=>{ if (isCredit(sel.value)!==isCredit(acct) && rows0.some(r=>r.img)) showPreview(rows0, sel.value); });
+    sel.addEventListener("change",()=>{ if (isCredit(sel.value)!==isCredit(acct) && rows0.some(r=>r.img)) showPreview(rows0, sel.value, saldo); else sfDraw(); });
     const list=el("div",{class:"tx prev"});
     const save=el("button",{class:"btn"});
     const upd=()=>{ const n=items.filter(x=>x.keep).length; save.textContent = n? `Guardar ${n} lançamento${n>1?"s":""}` : "Nada selecionado"; save.disabled=!n; };
@@ -2985,9 +2987,19 @@ function openImport(){
       state.cur=[...touched].sort().pop(); close(); render(); toastUndo("Pronto. Extrato guardado.", sn);
     });
     upd();
+    const sfBox=el("div",{id:"sfBox"}); let sfOn=true;
+    function sfDraw(){
+      const a=sel.value, ok = saldo && !isCredit(a) && a!==IFOOD && a!=="Dinheiro" && a!=="Outra conta";
+      if (!ok){ sfBox.replaceChildren(); return; }
+      const cb=el("input",{type:"checkbox",id:"sfOk"}); cb.checked=sfOn; cb.addEventListener("change",()=>{ sfOn=cb.checked; });
+      sfBox.replaceChildren(el("label",{class:"field",style:"flex-direction:row;align-items:center;gap:10px;font-weight:600"}, cb,
+        el("span",null, `Atualizar o saldo do ${bankName(a)} pra ${brl(saldo.value)}`, el("small",{class:"muted",style:"display:block;font-weight:400"}, `Saldo do extrato em ${fmtD(saldo.date)}. Assim você não precisa digitar.`))));
+    }
+    sfDraw();
+    save.addEventListener("click",()=>{ if (sfOn && saldo && sfBox.childNodes.length){ try{ if (applySaldo(sel.value, saldo)) setTimeout(()=>toast(`Saldo do ${bankName(sel.value)} atualizado: ${brl(saldo.value)}.`), 3300); }catch(e){} } }, {capture:true});
     body.replaceChildren(
       el("p",{class:"status"},`Encontrei ${items.length} lançamento${items.length>1?"s":""}: ${items.length-dups-cnt("near")-cnt("manual")} novo${items.length-dups-cnt("near")-cnt("manual")===1?"":"s"}`+(dups?`, ${dups} repetido${dups>1?"s":""} (desmarcado${dups>1?"s":""})`:"")+(cnt("manual")?`, ${cnt("manual")} que substitui${cnt("manual")>1?"m":""} o que você lançou à mão`:"")+(cnt("near")?`, ${cnt("near")} pra conferir`:"")+`. Toque em "entrada"/"saída" se algum estiver trocado.`),
-      el("div",{class:"field"},el("span",null,"De qual banco é esse extrato?"),sel), list, save);
+      el("div",{class:"field"},el("span",null,"De qual banco é esse extrato?"),sel), sfBox, list, save);
   }
 }
 
@@ -4612,15 +4624,17 @@ function acctPick(cur, id){
 // no débito/Pix daquele banco DEPOIS dessa data. Compra no crédito vai pra fatura; a fatura só sai da conta quando é paga.
 function liveBalances(){
   const b=state.balances; if (!b) return null;
-  const since=b.date||"0000-00-00";
-  const today=localISO(); const after=Object.values(state.months).flat().filter(t=>t.acct && t.acct!==IFOOD && t.acct!=="Dinheiro" && t.date<=today && (t.date>since || (t.date===since && b.at && t.ts && t.ts>b.at)));
+  const since0=b.date||"0000-00-00";
+  const since=[since0, ...(b.accounts||[]).map(x=>x.date||since0)].sort()[0];
+  const today=localISO(); const after=Object.values(state.months).flat().filter(t=>t.acct && t.acct!==IFOOD && t.acct!=="Dinheiro" && t.date<=today && t.date>=since);
   const accounts=(b.accounts||[]).map(x=>{
-    const k=bankKey(x.name); const tx=after.filter(t=>!isCredit(t.acct) && acctBankKey(t.acct)===k);
+    const xs=x.date||since0, xa=x.date?x.at:b.at;
+    const k=bankKey(x.name); const tx=after.filter(t=>!isCredit(t.acct) && acctBankKey(t.acct)===k && (t.date>xs || (t.date===xs && xa && t.ts && t.ts>xa)));
     const d=r2(tx.reduce((a,t)=>a+t.amount,0)); const base=+x.value||0;
-    return {name:x.name, base, delta:d, value:r2(base+d), n:tx.length};
+    return {name:x.name, base, delta:d, value:r2(base+d), n:tx.length, date:xs};
   });
   const cards=(b.cards||[]).map(x=>{
-    const k=bankKey(x.name); const ct=after.filter(t=>isCredit(t.acct) && acctBankKey(t.acct)===k);
+    const k=bankKey(x.name); const ct=after.filter(t=>isCredit(t.acct) && acctBankKey(t.acct)===k && (t.date>since0 || (t.date===since0 && b.at && t.ts && t.ts>b.at)));
     const buys=r2(-ct.filter(t=>t.cat!=="Pagamento de fatura").reduce((a,t)=>a+t.amount,0));
     const payCard=ct.filter(t=>t.cat==="Pagamento de fatura" && t.amount>0).reduce((a,t)=>a+t.amount,0);
     const payAcct=-after.filter(t=>!isCredit(t.acct) && t.cat==="Pagamento de fatura" && t.amount<0 && acctBankKey(t.acct)===k).reduce((a,t)=>a+t.amount,0);
@@ -4632,7 +4646,7 @@ function liveBalances(){
 function balanceInfo(){
   const L=liveBalances(); if (!L || !L.accounts.length) return null;
   const acc=L.accounts.reduce((a,x)=>a+x.value,0), cards=L.cards.reduce((a,x)=>a+x.value,0);
-  const b=state.balances; const age = b.date ? Math.round((new Date(localISO()) - new Date(b.date))/864e5) : null;
+  const b=state.balances; const old=((b.accounts||[]).length ? b.accounts.map(x=>x.date||b.date) : [b.date]).filter(Boolean).sort()[0]; const age = old ? Math.round((new Date(localISO()) - new Date(old))/864e5) : null;
   const moved=L.accounts.concat(L.cards).some(x=>x.n);
   return {acc:r2(acc), cards:r2(cards), free:r2(acc-cards), age, date:b.date, moved};
 }
@@ -4644,7 +4658,7 @@ function renderLivre(){
   big.className="big num "+(bi.free<0?"neg":""); big.textContent=brl(bi.free);
   txt.textContent = `Contas ${brl(bi.acc)} menos faturas abertas ${brl(bi.cards)}.` + (L.date ? ` Parte dos saldos que você conferiu em ${fmtD(L.date)}`+(bi.moved?" e soma o que entrou e saiu depois.":".") : " Sem data: atualize os saldos.");
   const line=(x,kind)=>{
-    const sub = x.n ? `${brl(x.base)} em ${fmtD(L.date)} ${x.delta<0?"−":"+"} ${brl(Math.abs(x.delta))}${kind==="cartao"?" no crédito":""}` : null;
+    const sub = x.n ? `${brl(x.base)} em ${fmtD(x.date||L.date)} ${x.delta<0?"−":"+"} ${brl(Math.abs(x.delta))}${kind==="cartao"?" no crédito":""}` : null;
     return el("div",kind==="cartao"?{class:"ccline",role:"button",tabindex:"0","aria-label":"Ver o cartão "+x.name,onclick:()=>openCartao(x.name),onkeydown:e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openCartao(x.name); } }}:null, el("span",{class:"acrow"},acctBadge(x.name,kind), el("span",{class:"acnm"}, x.name, sub?el("small",{class:"muted acsub"},sub):null)),
       el("b",{class:"num"+(kind==="cartao"?" neg":"")}, (kind==="cartao"?"−":"")+brl(x.value)));
   };
@@ -5632,6 +5646,36 @@ function openCartao(name){
     draw();
   });
 }
+// ---- saldo do extrato (v50) ----
+const SF_MES={jan:1,fev:2,mar:3,abr:4,mai:5,jun:6,jul:7,ago:8,set:9,out:10,nov:11,dez:12};
+function sfDate(n, year){
+  let m=n.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (m) return `${m[3].length===2?"20"+m[3]:m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+  m=n.match(/(\d{1,2})(?: de)? (jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?(?: de)?(?: (\d{4}))?/); if (m) return `${m[3]||year}-${String(SF_MES[m[2]]).padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+  return null;
+}
+function sfVal(line){ const m=line.match(/saldo[^\d−–-]*?([-−–])?\s*(?:R\$\s*)?([-−–])?\s*(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})/i); if(!m) return null; const v=+(m[3].replace(/\./g,"")+"."+m[4]); return (m[1]||m[2]) ? -v : v; }
+// devolve {value, date} ou null. Prefere "saldo final"; senão o "saldo do dia" mais recente.
+function findSaldo(lines, rows){
+  const txt=lines.join("\n"), yrs=(txt.match(/\b20\d{2}\b/g)||[]); const year=yrs.length?yrs[yrs.length-1]:String(new Date().getFullYear());
+  const maxRow=(rows||[]).map(r=>r.date).sort().pop()||null;
+  let fin=null, dia=[], ctx=null;
+  for (const raw of lines){
+    const line=raw.replace(/\s+/g," ").trim(), n=norm(line); const d=sfDate(n, year); if (d && !/saldo/.test(n)) ctx=d;
+    if (/saldo (final|em conta|atual|disponivel)/.test(n) && !/anterior|inicial/.test(n)){ const v=sfVal(line); if (v!=null) fin={value:v, date:d||null}; }
+    else if (/saldo do dia|saldo ao final do dia|^saldo\b/.test(n) && !/anterior|inicial|bloqueado/.test(n)){ const v=sfVal(line); if (v!=null) dia.push({value:v, date:d||ctx}); }
+  }
+  if (fin){ const per=txt.match(/ a (\d{1,2}(?: de)? [A-Za-zç]{3,9}\.?(?: de)? \d{4}|\d{2}\/\d{2}\/\d{4})/i); fin.date = fin.date || (per && sfDate(norm(per[1]), year)) || maxRow; return fin.date ? fin : null; }
+  const dd=dia.filter(x=>x.date).sort((a,b)=>a.date.localeCompare(b.date)); return dd.length ? dd[dd.length-1] : null;
+}
+// aplica o saldo na conta (só conta corrente; nunca fatura nem C6 se não estiver nos seus saldos)
+function applySaldo(acct, sf){
+  if (!sf || !acct || isCredit(acct) || acct===IFOOD || acct==="Dinheiro" || acct==="Outra conta") return false;
+  const k=acctBankKey(acct); const b=state.balances || (state.balances={date:null,accounts:[],cards:[],ifood:0});
+  let x=(b.accounts||[]).find(a=>bankKey(a.name)===k);
+  if (!x){ if (k==="c6") return false; x={name:BANK_CANON[k]||bankName(acct), value:0}; (b.accounts ||= []).push(x); }
+  const cur=x.date||b.date; if (cur && sf.date<cur) return false;
+  x.value=r2(sf.value); x.date=sf.date; x.at=Date.now(); saveBalances(); return true;
+}
 function afterLoad(){
   try { nvBoot(); } catch(e){}
   try { brandIntro(); } catch(e){}
@@ -5671,7 +5715,7 @@ state.demo = false; state.view="inicio"; render();
 })();
 
 // exposto para teste
-window.__sobrou = {openCartao, cardInfo, cardFuture, normCartoes, nvCfg, nvSave, nvSoon, nvConnect, nvRestore, openNuvem, renderNuvem, saveMonth, backupNote, sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
+window.__sobrou = {findSaldo, applySaldo, liveBalances, openCartao, cardInfo, cardFuture, normCartoes, nvCfg, nvSave, nvSoon, nvConnect, nvRestore, openNuvem, renderNuvem, saveMonth, backupNote, sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
   nameOf, knownName, eff, needsReview, reviewList, takeSnap, restoreSnap, importsList, undoImport, pendingOf, paidOf, openTx, openSplit, openPayment, ICON_PACK, normShared, cofreTotal, allocTotal, cofreLivre, metaInfo, parcelList, upcoming, fixedList, fixedSuggestions, backupData, parseBackup, doRestore, exportBackup, goalsList,
   placeOf, spendOf, groupBy, anaTx, anaPeriod, compareMonths, limitStatus, limitNotes, limitsList, normLimits, normAnalise, insights, refundsOf, openLimit, backupCounts,
   SVG_ICONS, MASCOT, BANKS, bankOf, mascotEl, reactionFor, askSobrou, SobrouDados, decorate, unusualTx, normMascote,
