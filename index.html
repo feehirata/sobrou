@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="sobrou-versao" content="v50">
+<meta name="sobrou-versao" content="v51">
 <meta name="description" content="Controle de gastos que lê o extrato e mostra quanto sobrou.">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow">
@@ -5017,7 +5017,27 @@ function inheritParc(nt){
   if (!prev) return nt;
   if (prev.split && -prev.amount>0) { const ratio=Math.max(0,Math.min(1,num0(prev.split.mine)/(-prev.amount))); nt.split={...prev.split, mine:r2(-nt.amount*ratio)}; }
   if (prev.cat) nt.cat=prev.cat;
+  if (nt.split) parcShared(prev, nt);
   return nt;
+}
+// copia o "Me devem" da parcela anterior pra parcela nova (cada pessoa, na mesma proporção)
+function parcShared(prev, nt){
+  const items=(state.shared.items||[]); if (items.some(i=>i.txId===nt.id)) return 0;
+  const src=items.filter(i=>i.dir==="in" && i.txId===prev.id); if (!src.length || !(-prev.amount>0)) return 0;
+  const others=r2(Math.max(0, -nt.amount - num0(nt.split&&nt.split.mine))), base=src.reduce((a,i)=>a+i.total,0)||1; let left=others;
+  src.forEach((i,j)=>{ const v = j===src.length-1 ? r2(left) : r2(others*i.total/base); left=r2(left-v);
+    items.push({id:uid(), dir:"in", who:i.who, desc:nameOf(nt), total:v, date:nt.date, txId:nt.id, payments:[]}); });
+  state.shared.items=items; saveShared(); return src.length;
+}
+function repairParcShared(){
+  if (state.store!=="local" && state.store!=="db") return 0; let n=0;
+  const all=Object.values(state.months).flat().filter(t=>t.amount<0 && t.split && /parcela (\d+)\/(\d+)/i.test(t.desc||"")).sort((a,b)=>a.date.localeCompare(b.date));
+  for (const t of all){
+    const m=t.desc.match(/parcela (\d+)\/(\d+)/i); if (+m[1]<2) continue; const k=fixKey(t.desc);
+    const prev=all.find(x=>x!==t && fixKey(x.desc)===k && (x.desc.match(/parcela (\d+)\/(\d+)/i)||[])[2]===m[2] && +(x.desc.match(/parcela (\d+)/i)||[])[1]===+m[1]-1);
+    if (prev) n+=parcShared(prev, t);
+  }
+  return n;
 }
 // limite: conta seu dinheiro e o iFood; devolução da mesma categoria abate
 function limSpend(t, L){
@@ -5677,6 +5697,7 @@ function applySaldo(acct, sf){
   x.value=r2(sf.value); x.date=sf.date; x.at=Date.now(); saveBalances(); return true;
 }
 function afterLoad(){
+  try { repairParcShared(); } catch(e){}
   try { nvBoot(); } catch(e){}
   try { brandIntro(); } catch(e){}
   goalSel.value=String(state.config.goal);
@@ -5715,7 +5736,7 @@ state.demo = false; state.view="inicio"; render();
 })();
 
 // exposto para teste
-window.__sobrou = {findSaldo, applySaldo, liveBalances, openCartao, cardInfo, cardFuture, normCartoes, nvCfg, nvSave, nvSoon, nvConnect, nvRestore, openNuvem, renderNuvem, saveMonth, backupNote, sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
+window.__sobrou = {repairParcShared, findSaldo, applySaldo, liveBalances, openCartao, cardInfo, cardFuture, normCartoes, nvCfg, nvSave, nvSoon, nvConnect, nvRestore, openNuvem, renderNuvem, saveMonth, backupNote, sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
   nameOf, knownName, eff, needsReview, reviewList, takeSnap, restoreSnap, importsList, undoImport, pendingOf, paidOf, openTx, openSplit, openPayment, ICON_PACK, normShared, cofreTotal, allocTotal, cofreLivre, metaInfo, parcelList, upcoming, fixedList, fixedSuggestions, backupData, parseBackup, doRestore, exportBackup, goalsList,
   placeOf, spendOf, groupBy, anaTx, anaPeriod, compareMonths, limitStatus, limitNotes, limitsList, normLimits, normAnalise, insights, refundsOf, openLimit, backupCounts,
   SVG_ICONS, MASCOT, BANKS, bankOf, mascotEl, reactionFor, askSobrou, SobrouDados, decorate, unusualTx, normMascote,
