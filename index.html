@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="sobrou-versao" content="v48">
+<meta name="sobrou-versao" content="v49">
 <meta name="description" content="Controle de gastos que lê o extrato e mostra quanto sobrou.">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow">
@@ -1307,7 +1307,7 @@ const isImage = f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|heic|gif)$/i.
 async function readImage(file){
   const s = await getSample(); if(!s) throw {code:"no_sample"};
   const today = localISO();
-  const prompt = `Esta imagem é um print de extrato, fatura ou app de banco/benefício brasileiro (ex.: Nubank, Itaú, iFood Benefícios). Hoje é ${today}. Liste TODOS os lançamentos visíveis. Ignore saldos, totais, limites e propagandas. Para cada lançamento: date no formato AAAA-MM-DD (se faltar o ano, use o mais provável perto de hoje; se só aparecer "hoje"/"ontem", converta), desc curta como aparece, amount em reais como número com sinal: negativo para gasto/saída/compra/pix enviado, positivo para entrada/recebimento/recarga de benefício/estorno. Também diga o banco ou app em "source" se der pra ver. Responda só com JSON neste formato: {"source":"Nubank","items":[{"date":"2026-11-05","desc":"iFood","amount":-45.9}]}`;
+  const prompt = `Esta imagem é um print de extrato, fatura ou app de banco/benefício brasileiro (ex.: Nubank, Itaú, iFood Benefícios). Hoje é ${today}. Liste TODOS os lançamentos visíveis. Ignore saldos, totais, limites e propagandas. Para cada lançamento: date no formato AAAA-MM-DD (se faltar o ano, use o mais provável perto de hoje; se só aparecer "hoje"/"ontem", converta), desc curta como aparece, amount em reais como número com sinal: negativo para gasto/saída/compra/pix enviado, positivo para entrada/recebimento/recarga de benefício/estorno. Em fatura de cartão de crédito, toda compra é negativa mesmo que apareça sem sinal; só pagamento recebido, estorno e crédito são positivos. Também diga o banco ou app em "source" se der pra ver. Responda só com JSON neste formato: {"source":"Nubank","items":[{"date":"2026-11-05","desc":"iFood","amount":-45.9}]}`;
   const r = await s.json(prompt,{images:[file]});
   const items = (r && Array.isArray(r.items)) ? r.items : (Array.isArray(r)?r:[]);
   const rows = items.filter(x=>x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) && isFinite(+x.amount) && +x.amount!==0)
@@ -2916,7 +2916,7 @@ function openImport(){
         let rows, text="";
         if (isImage(f)){
           status.textContent="Lendo o print "+f.name+"… isso leva alguns segundos.";
-          try{ const r=await readImage(f); rows=r.rows; text=r.source; }
+          try{ const r=await readImage(f); rows=r.rows.map(x=>({...x,img:true})); text=r.source; }
           catch(e){
             const c=e&&e.code;
             status.textContent = c==="not_granted" ? "Pra ler prints, o app precisa da sua permissão pra usar o Claude. Feche e tente de novo, tocando em Permitir."
@@ -2951,12 +2951,15 @@ function openImport(){
     body.replaceChildren(el("label",{class:"field"},"Esse PDF tem senha",inp), el("button",{class:"btn",onclick:()=>{ body.replaceChildren(drop); handle(files, inp.value); }},"Abrir"));
     inp.focus();
   }
-  function showPreview(rows, acct){
+  function showPreview(rows0, acct){
+    const CARD_IN=/pagamento|estorno|devolu|reembols|credito|cashback|ajuste|recebid|cancelad/;
+    const rows = isCredit(acct) ? rows0.map(r=>r.img && r.amount>0 && !CARD_IN.test(norm(r.desc)) ? {...r, amount:-r.amount} : r) : rows0;
     computeAmb(); const dd = findDups(rows);
     const items = rows.map((r,i)=>({...r, id:uid(), cat:categorize(r.desc,r.amount), keep: !(dd[i].dup==="exact"||dd[i].dup==="same"), dup:dd[i].dup, match:dd[i].match}));
     const cnt = t => items.filter(x=>x.dup===t).length;
     const dups = cnt("exact")+cnt("same");
     const sel=acctPick(acct||(state.tab==="ifood"?IFOOD:"Outra conta"),"acct");
+    sel.addEventListener("change",()=>{ if (isCredit(sel.value)!==isCredit(acct) && rows0.some(r=>r.img)) showPreview(rows0, sel.value); });
     const list=el("div",{class:"tx prev"});
     const save=el("button",{class:"btn"});
     const upd=()=>{ const n=items.filter(x=>x.keep).length; save.textContent = n? `Guardar ${n} lançamento${n>1?"s":""}` : "Nada selecionado"; save.disabled=!n; };
