@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="sobrou-versao" content="v51">
+<meta name="sobrou-versao" content="v52">
 <meta name="description" content="Controle de gastos que lê o extrato e mostra quanto sobrou.">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="googlebot" content="noindex, nofollow">
@@ -2075,7 +2075,7 @@ function importsList(){
 function undoImport(id){
   if (!canWrite()) return; const sn=takeSnap(); const touched=new Set(); const back=[];
   const ids=new Set();
-  for (const [k,l] of Object.entries(state.months)){ const rm=l.filter(t=>t.imp&&t.imp.id===id); if (rm.length){ for (const t of rm){ ids.add(t.id); if (t.imp.replaced) back.push(t.imp.replaced); } state.months[k]=l.filter(t=>!(t.imp&&t.imp.id===id)); touched.add(k); } }
+  for (const [k,l] of Object.entries(state.months)){ const rm=l.filter(t=>t.imp&&t.imp.id===id); if (rm.length){ for (const t of rm){ ids.add(t.id); try{ unAutoCofre(t); }catch(e){} if (t.imp.replaced) back.push(t.imp.replaced); } state.months[k]=l.filter(t=>!(t.imp&&t.imp.id===id)); touched.add(k); } }
   for (const t of back){ const k=t.date.slice(0,7); (state.months[k] ||= []).push(t); touched.add(k); if (t.cofre){ const it=(state.savings.items||[]).find(i=>i.id===t.cofre.id); const mv=it&&(it.moves||[]).find(m=>m.id===t.cofre.move); if (mv){ mv.txId=t.id; saveSavings(); } } }
   unlinkShared(ids);
   for (const k of touched) saveMonth(k); render(); toastUndo("Importação desfeita.", sn);
@@ -2330,6 +2330,33 @@ function moveCands(type, amount){
 function addMove(it, mv, link){
   (it.moves ||= []).push(mv);
   if (link){ mv.txId=link.id; mv.date=link.date; link.cofre={id:it.id, move:mv.id}; if (link.cat!=="Entre minhas contas"){ link.prevCat=link.cat; link.cat="Entre minhas contas"; } link.ok=true; saveMonth(link.date.slice(0,7)); }
+}
+// aplicação/resgate de cofrinho ou caixinha no extrato: vira depósito/retirada no lugar do Cofrinho do mesmo banco
+const COFRE_AUTO=/cofrinho|caixinha|\brdb\b|dinheiro guardado/;
+const COFRE_OUT=/^(aplicacao|dinheiro guardado)/;
+function cofreItemFor(t){
+  const d=norm(t.desc||""), bk=acctBankKey(t.acct); const ib=i=>{ const p=(String(i.name).match(/\(([^)]*)\)/)||[])[1]; return p && BANKS.some(b=>b.id===bankKey(p)) ? bankKey(p) : bankKey(i.name); };
+  let m=(state.savings.items||[]).filter(i=>ib(i)===bk);
+  if (m.length>1){ const re = /\brdb\b/.test(d) ? /futuro|rdb/ : /caixinha|dinheiro guardado/.test(d) ? /caixinha/ : null; m = re ? m.filter(i=>re.test(norm(i.name))) : []; }
+  return m.length===1 ? m[0] : null;
+}
+function autoCofre(list, since){
+  const items=(state.savings.items||[]); let g=0, n=0, names=new Set();
+  for (const t of list){
+    if (!t || t.cofre || t.link || !t.amount || t.acct===IFOOD || isCredit(t.acct) || !COFRE_AUTO.test(norm(t.desc||""))) continue;
+    if (since && t.date<since) continue;
+    const it=cofreItemFor(t); if (!it) continue;
+    if (t.amount>0 && COFRE_OUT.test(norm(t.desc||""))){ t.amount=-t.amount; saveMonth(t.date.slice(0,7)); }
+    if (it.history[0] && t.date<it.history[0].date) continue;
+    const type=t.amount<0?"deposito":"retirada", a=r2(Math.abs(t.amount)); const nv=r2(lastBal(it)+(t.amount<0?a:-a)); if (nv< -0.004) continue;
+    addMove(it, {id:uid(), date:t.date, type, amount:a, auto:true}, t); setBal(it, nv); g+= t.amount<0?a:-a; n++; names.add(it.name);
+  }
+  if (n) saveSavings(); return {n, g:r2(g), names:[...names]};
+}
+function unAutoCofre(t){
+  if (!t.cofre) return; const it=(state.savings.items||[]).find(i=>i.id===t.cofre.id); if (!it) return;
+  const mv=(it.moves||[]).find(m=>m.id===t.cofre.move); if (!mv || !mv.auto) return;
+  it.moves=it.moves.filter(m=>m!==mv); setBal(it, r2(lastBal(it)+(mv.type==="deposito"?-mv.amount:mv.amount))); saveSavings();
 }
 function openMove(it, type){
   if (!canWrite()) return; let pick=null;
@@ -2977,14 +3004,15 @@ function openImport(){
       list.append(el("div",{class:"row"}, cb, el("div",{class:"d num"},el("b",null,d),MNAMES[+m-1]?.slice(0,3)||m), el("div",{class:"desc"},el("span",{class:"t",title:it.desc},it.desc),metaBox), el("div",{class:"amt num"},amt)));
     }
     save.addEventListener("click",()=>{
-      if(!canWrite()) return; const a=sel.value; const touched=new Set(); const sn=takeSnap(); const imp={id:uid(), at:new Date().toISOString()};
+      if(!canWrite()) return; const a=sel.value; const touched=new Set(); const sn=takeSnap(); const imp={id:uid(), at:new Date().toISOString()}; let newTx=null;
       for (const it of items.filter(x=>x.keep)){
         let replaced=null;
         if (it.dup==="manual" && it.match){ const mk=it.match.date.slice(0,7); replaced=JSON.parse(JSON.stringify(it.match)); state.months[mk]=(state.months[mk]||[]).filter(t=>t.id!==it.match.id); touched.add(mk); }
-        const k=it.date.slice(0,7); const nt={id:it.id,date:it.date,desc:it.desc,amount:it.amount,cat:it.cat,acct:a,imp:replaced?{...imp,replaced}:imp}; if (!replaced) inheritParc(nt); keepXfer(replaced, nt); (state.months[k] ||= []).push(nt); touched.add(k);
+        const k=it.date.slice(0,7); const nt={id:it.id,date:it.date,desc:it.desc,amount:it.amount,cat:it.cat,acct:a,imp:replaced?{...imp,replaced}:imp}; if (!replaced) inheritParc(nt); keepXfer(replaced, nt); (state.months[k] ||= []).push(nt); touched.add(k); (newTx ||= []).push(nt);
       }
+      let cofMsg=""; try{ const r=autoCofre(newTx||[]); if (r.n) cofMsg=` ${r.g>=0?brl(r.g)+" foram pro":brl(-r.g)+" saíram do"} Cofrinho ${r.names.join(", ")}.`; }catch(e){}
       state.demo=false; if (a===IFOOD) state.view="ifood"; else if (state.view==="ifood") state.view="inicio"; for (const k of touched) saveMonth(k);
-      state.cur=[...touched].sort().pop(); close(); render(); toastUndo("Pronto. Extrato guardado.", sn);
+      state.cur=[...touched].sort().pop(); close(); render(); toastUndo("Pronto. Extrato guardado."+cofMsg, sn);
     });
     upd();
     const sfBox=el("div",{id:"sfBox"}); let sfOn=true;
@@ -5698,6 +5726,7 @@ function applySaldo(acct, sf){
 }
 function afterLoad(){
   try { repairParcShared(); } catch(e){}
+  try { if (state.store==="local"||state.store==="db") autoCofre(Object.values(state.months).flat().sort((a,b)=>a.date.localeCompare(b.date)), "2026-12-01"); } catch(e){}
   try { nvBoot(); } catch(e){}
   try { brandIntro(); } catch(e){}
   goalSel.value=String(state.config.goal);
@@ -5736,7 +5765,7 @@ state.demo = false; state.view="inicio"; render();
 })();
 
 // exposto para teste
-window.__sobrou = {repairParcShared, findSaldo, applySaldo, liveBalances, openCartao, cardInfo, cardFuture, normCartoes, nvCfg, nvSave, nvSoon, nvConnect, nvRestore, openNuvem, renderNuvem, saveMonth, backupNote, sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
+window.__sobrou = {autoCofre, unAutoCofre, repairParcShared, findSaldo, applySaldo, liveBalances, openCartao, cardInfo, cardFuture, normCartoes, nvCfg, nvSave, nvSoon, nvConnect, nvRestore, openNuvem, renderNuvem, saveMonth, backupNote, sayTyping, brandIntro, motionOk, mascotOld, NUBE_ON, NUBE_PAL, NUBE_CLIMAS, NUBE_FIT, NUBE_EVENTOS, NUBE_ORDEM, NUBE_ICON_COMP, nubeFit, nubePick, nubeIcon, nubeSequence, nubeSetExpr, nubeEl, nubeSetClima, nubePlay, nubeClima, openNubeTest, MASCOT_LBL, CATS, geral, computeAmb, isPending, catSelect, limitStatus, limitsList, preMigReemb, devOf, inheritParc, limSpend, previstoList, renderPrevisto, fixedList, detectFixed, fixKey, summarize, normMonths, parseChat, chatSave, openChat, sharedParc, parcLine, parcSuggest, budget, openSharedNew, renderCompart, thisMonth, monthsAhead, makePushCode, ghSecretsUrl, renderLembrete, saveConfig, saveShared, backupData, localISO, categorize, icoSVG, saveGoals, saveSavings, saveBalances, openIfoodSaldo, openMascotTest, playMascot, seenGet, helloData, helloCandidates, mascotWatch, WATCH, showReaction, txEvent, importEvent, catShare, ifoodSaldo, limitStatus, oiHist, state, render, parseLines, parseCSV, parseOFX, categorize, keyOf, summarize, budget, detectFixed, findDups, missingCards, lsLoad, normMonths, savedToCofre, computeAmb, isPending, recat, go,
   nameOf, knownName, eff, needsReview, reviewList, takeSnap, restoreSnap, importsList, undoImport, pendingOf, paidOf, openTx, openSplit, openPayment, ICON_PACK, normShared, cofreTotal, allocTotal, cofreLivre, metaInfo, parcelList, upcoming, fixedList, fixedSuggestions, backupData, parseBackup, doRestore, exportBackup, goalsList,
   placeOf, spendOf, groupBy, anaTx, anaPeriod, compareMonths, limitStatus, limitNotes, limitsList, normLimits, normAnalise, insights, refundsOf, openLimit, backupCounts,
   SVG_ICONS, MASCOT, BANKS, bankOf, mascotEl, reactionFor, askSobrou, SobrouDados, decorate, unusualTx, normMascote,
